@@ -1,0 +1,11 @@
+# Copias de la plantilla del curso (propiedad intelectual de Invertir desde Cero: uso privado, no redistribuir)
+04_excels/
+_pruebas/
+
+# Datos descargados de TIKR (licencia de TIKR): solo en local, se regeneran con el extractor
+03_datos_tikr/
+
+# Archivos temporales
+~$*
+__pycache__/
+*.pyc
