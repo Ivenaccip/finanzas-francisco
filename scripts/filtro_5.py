@@ -2,9 +2,10 @@
 
 Uso:  python filtro_5.py            (todas las carpetas de 03_datos_tikr)
 
+Va justo después de la fase 1 (investigación): solo necesita los datos de TIKR, no la plantilla.
 Fuentes: 03_datos_tikr/<T>/TIKR_<T>.json (3 años fiscales desbloqueados + LTM),
-         04_excels/<T>_Valoracion_IDC.xlsx (ROIC y ROE calculados por la plantilla),
-         03_datos_tikr/_precios_actuales.json (precio de cierre usado en B21).
+         03_datos_tikr/_precios_actuales.json (precio de cierre actual).
+El ROIC se calcula con la misma fórmula que la hoja 3.ROIC de la plantilla IDC (ver roic_plantilla).
 Salida:  02_filtro/filtro_5_0.xlsx y 02_filtro/filtro_5_0.md
 
 Enrutador de industria: ninguna de las 20 es REIT ni banco, así que todas usan el bloque
@@ -18,12 +19,13 @@ Supuestos explícitos (el prompt no fija la fórmula exacta):
   y la caja no aguanta 2 años de pérdidas + intereses.
 - Dilución: crecimiento anual compuesto de las acciones diluidas medias entre el primer y el
   último año fiscal (y hasta el LTM). Falla si supera el 5 % anual.
-- Calidad: ROIC de la plantilla > 10 % en los 3 años y margen FCF > 0 en los 3 años.
+- Calidad: ROIC (fórmula de la plantilla) > 10 % en los 3 años y margen FCF > 0 en los 3 años.
   Con solo 3 años no se puede probar un ciclo completo: se indica en las notas.
 - Veredicto: falla Test 1 o 2 -> DESCARTADO. Pasa 1 y 2 pero falla 3, es cíclica/commodity
   (el prompt pide coste en el cuartil 1, no verificable con estos datos) o la valoración es
   exigente (EV/FCF > 50x o PER > 50x) -> EN OBSERVACIÓN. Resto -> ANALIZAR A FONDO.
 """
+import fnmatch
 import json
 import sys
 from pathlib import Path
@@ -64,6 +66,48 @@ def num(v, default=0.0):
     return v if isinstance(v, (int, float)) else default
 
 
+def _buscar(data, sec, patron, i):
+    """Como VLOOKUP("patron*") de la plantilla: primera fila que coincide; "PRO" o vacío cuentan 0."""
+    for r in data[sec]:
+        if fnmatch.fnmatchcase(str(r[0]).lower(), patron.lower()):
+            return num(r[1 + i])
+    return 0.0
+
+
+def _sumar(data, sec, patron, i):
+    """Como SUMIF(A:A, "patron*") de la plantilla."""
+    return sum(num(r[1 + i]) for r in data[sec] if fnmatch.fnmatchcase(str(r[0]).lower(), patron.lower()))
+
+
+def roic_plantilla(data, i):
+    """ROIC y ROE con las mismas fórmulas que las hojas 1.IS y 3.ROIC de la plantilla IDC.
+
+    ROIC = EBIT x (1 - t) / capital invertido
+      t = |impuestos| / (EBIT + gasto por intereses + ingresos por intereses)
+      capital invertido = patrimonio + deuda CP + deuda LP + arrendamientos CP y LP
+                          - valores negociables (caja y equivalentes no se restan)
+    Así el filtro no necesita la plantilla llena: solo los datos de TIKR.
+    """
+    ebit = _buscar(data, "IS", "Operating Income*", i)
+    ebt = ebit + _sumar(data, "IS", "Interest Expense*", i) + _buscar(data, "IS", "Interest And Investment Income*", i)
+    impuestos = _buscar(data, "IS", "Income Tax Expense*", i)
+    t = abs(impuestos) / ebt if ebt else None
+    nopat = ebit * (1 - t) if t is not None else None
+    bs = lambda p: _buscar(data, "BS", p, i)
+    deuda_cp = bs("Short-term Borrowings*") + bs("Current Portion of Long-Term Debt*") + bs("Finance Division Debt Current*")
+    deuda_lp = bs("Long-term Borrowings*") + bs("Long-Term Debt*") + bs("Finance Division Debt Non Current*")
+    arrend = bs("Current Portion of Capital Lease Obligations*") + bs("Capital Leases*")
+    patrimonio = bs("Total Equity*")
+    # La plantilla usa IFERROR(Total Cash - Cash, 0): si falta la fila de caja total, no resta nada
+    tiene_total = any(fnmatch.fnmatchcase(str(r[0]).lower(), "total cash and short term investments*") for r in data["BS"])
+    negociables = bs("Total Cash And Short Term Investments*") - bs("Cash And Equivalents*") if tiene_total else 0.0
+    capital = patrimonio + deuda_cp + deuda_lp + arrend - negociables
+    roic = nopat / capital if (nopat is not None and capital) else None
+    beneficio = ebt + impuestos + _buscar(data, "IS", "Minority Interest*", i)
+    roe = beneficio / patrimonio if patrimonio else None
+    return roic, roe
+
+
 def analizar(t, precio):
     data = json.loads((BASE / "03_datos_tikr" / t / f"TIKR_{t}.json").read_text(encoding="utf-8"))
     per = data["periods"]
@@ -84,12 +128,12 @@ def analizar(t, precio):
     ni = g("IS", "Net Income")
     acc = g("IS", "Weighted Average Diluted Shares Outstanding")
     caja, deuda = g("BS", "Total Cash And Short Term Investments"), g("BS", "Total Debt")
+    if all(v is None for v in caja):  # algunas empresas (p. ej. VST) no traen la fila de caja total
+        efectivo, inversiones = g("BS", "Cash And Equivalents"), g("BS", "Short Term Investments")
+        caja = [(num(a) + num(b)) if (a is not None or b is not None) else None for a, b in zip(efectivo, inversiones)]
     cfo, fcf, sbc = g("CF", "Cash from Operations"), g("CF", "Free Cash Flow"), g("CF", "Stock-Based Compensation")
 
-    wb = openpyxl.load_workbook(BASE / "04_excels" / f"{t}_Valoracion_IDC.xlsx", data_only=True, read_only=True)
-    roic = [wb["3.ROIC"].cell(15, c).value for c in (9, 10, 11)]
-    roe = [wb["3.ROIC"].cell(14, c).value for c in (9, 10, 11)]
-    wb.close()
+    roic, roe = zip(*(roic_plantilla(data, i) for i in fy))
 
     L = -1  # LTM
     deuda_neta = num(deuda[L]) - num(caja[L])

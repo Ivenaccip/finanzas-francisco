@@ -156,10 +156,10 @@ Enrutador: todas son *Empresas Tradicionales/Tecnología* (ninguna es REIT ni ba
 ## VST — Vistra Corp.
 *Independent Power and Renewable Electricity Producers · 2023-2025 + LTM 2026-09*
 
-- **Test 1 Supervivencia:** PASA — Deuda neta/EBITDA LTM 2.8x; EBIT con ventas -30 %: 1,302 M (cobertura de intereses 1.4x)
+- **Test 1 Supervivencia:** PASA — Deuda neta/EBITDA LTM 2.4x; EBIT con ventas -30 %: 1,302 M (cobertura de intereses 1.4x)
 - **Test 2 Dilución:** PASA — acciones en circulación -1.6% anual (hasta el LTM -0.9%; diluidas medias -4.0%); SBC +0.6% de las ventas
 - **Test 3 Calidad:** FALLA — ROIC 10%, 14%, 7%; margen FCF 26%, 14%, 7%
-- **Valoración actual:** EV/FCF 25x, PER 16x
+- **Valoración actual:** EV/FCF 24x, PER 16x
 
 **Veredicto: [x] EN OBSERVACIÓN (WATCHLIST)** — ROIC < 10 % en algún año (10%, 14%, 7%); cíclica: generación eléctrica: ligada al precio de la electricidad y el gas; cuartil de costes no verificable con estos datos
 

@@ -4,7 +4,8 @@
 // igual que al copiar la tabla a mano.
 //
 // Uso:
-//   await tikrBatch(['AAPL', 'MSFT'])        // descarga TIKR_<TICKER>.json por empresa
+//   await tikrBatch(['AAPL', 'MSFT'])        // descarga un solo TIKR_lote_<fecha>.json con todas
+//   await tikrPrecios(['AAPL', 'MSFT'])      // descarga TIKR_precios_<fecha>.json (cierre más reciente)
 //   await tikrFind('NVDA')                   // ver a qué empresa resuelve un ticker
 
 window.__tikrPost = async (path, body) => {
@@ -87,6 +88,24 @@ window.tikrDownload = (obj) => {
   a.download = 'TIKR_' + obj.ticker + '.json';
   document.body.appendChild(a); a.click(); a.remove();
   return a.download + ' ' + blob.size + ' bytes';
+};
+
+// Precio de cierre más reciente de cada empresa (lastquote_v3) -> TIKR_precios_<fecha>.json
+// importar_descargas.py lo guarda como 03_datos_tikr/_precios_actuales.json (lo usan el filtro y la plantilla).
+window.tikrPrecios = async (tickers) => {
+  const ids = [];
+  for (const t of tickers) { const f = await window.tikrFind(t); if (f) ids.push({t: f.ticker, cid: f.cid, tid: f.tid}); }
+  const r = await window.__tikrPost('lastquote_v3', {ids: ids.map(x => ({cid: x.cid, tid: x.tid}))});
+  const porTid = Object.fromEntries(r.last.map(q => [q.tid, q]));
+  const precios = {};
+  let ultima = 0, divisa = null;
+  for (const x of ids) {
+    const q = porTid[x.tid];
+    if (q) { precios[x.t] = q.latestPrice; ultima = Math.max(ultima, q.latestUpdate); divisa = divisa || q.currency; }
+  }
+  const f = new Date(ultima).toISOString();
+  return window.tikrDownload({ticker: 'precios_' + f.slice(0, 10).replace(/-/g, ''), fuente: 'TIKR lastquote_v3',
+    fecha: f.slice(0, 10), hora_utc: f.slice(11, 16), divisa, precios});
 };
 
 // Chrome bloquea la 2.ª descarga automática de una página, así que el lote se descarga en UN solo archivo:

@@ -1,6 +1,7 @@
 """Mueve los JSON descargados de TIKR desde Descargas a 03_datos_tikr/<TICKER>/.
 
-Acepta archivos por empresa (TIKR_AAPL.json) y lotes (TIKR_lote_*.json), que reparte por empresa.
+Acepta archivos por empresa (TIKR_AAPL.json), lotes (TIKR_lote_*.json), que reparte por empresa,
+y precios (TIKR_precios_*.json), que guarda como 03_datos_tikr/_precios_actuales.json.
 Uso:  python importar_descargas.py
 """
 import json
@@ -30,7 +31,12 @@ def main():
     LOTES.mkdir(parents=True, exist_ok=True)
     for f in archivos:
         data = json.loads(f.read_text(encoding="utf-8"))
-        if "companies" in data:
+        if "precios" in data:
+            data.pop("ticker", None)
+            (DESTINO / "_precios_actuales.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"{f.name}: {len(data['precios'])} precios al {data.get('fecha')} -> _precios_actuales.json")
+            f.replace(LOTES / f.name)
+        elif "companies" in data:
             tickers = [guardar(c) for c in data["companies"]]
             print(f"{f.name}: {len(tickers)} empresas -> {', '.join(tickers)}")
             for linea in data.get("log", []):
